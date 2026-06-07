@@ -1,0 +1,1302 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>終極海廢文字生成裝置</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@100;700&display=swap');
+        
+        body, textarea, select, button {
+            font-family: 'Noto Sans TC', "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif;
+        }
+
+        /* 透明背景的棋盤格樣式 */
+        .checkerboard {
+            background-color: #f0f0f0;
+            background-image: 
+                linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc),
+                linear-gradient(45deg, #ccc 25%, transparent 25%, transparent 75%, #ccc 75%, #ccc);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+        }
+        
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* 將所有 Slider 的操作焦點顏色改為螢光綠 */
+        input[type=range] { accent-color: #8ae71a; }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 h-screen flex flex-col md:flex-row overflow-hidden">
+
+    <!-- 左側控制面板 -->
+    <div class="w-full md:w-1/3 lg:w-1/4 bg-white shadow-xl flex flex-col h-full z-10 flex-shrink-0">
+        <!-- 大標改為黑色底色加綠色字 -->
+        <div class="p-5 bg-black shadow-md z-20" style="border-bottom: 3px solid #8ae71a;">
+            <h1 class="text-xl font-bold tracking-wider" style="color: #8ae71a;">終極海廢文字生成裝置</h1>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5 space-y-5 no-scrollbar">
+            
+            <!-- 1. 置入 PNG 檔案 (支援無限多物件上傳 & 批次匯入) -->
+            <div class="space-y-3 bg-gray-50 p-3 rounded-lg border border-gray-200">
+                <label class="block text-sm font-semibold text-gray-700">1. 置入物件圖片 (無數量限制)</label>
+                <!-- 加增局部精緻滾動條，讓無限圖片上傳不擠爆版面 -->
+                <div class="max-h-40 overflow-y-auto border border-gray-300 rounded-lg p-2 bg-white no-scrollbar shadow-inner">
+                    <div id="uploadSlotsContainer" class="flex flex-wrap gap-2">
+                        <!-- JS 動態生成上傳格子 -->
+                    </div>
+                </div>
+                <p class="text-xs text-gray-500">※ 支援一次多選、匯入無限個去背 PNG 物件進行混搭。</p>
+            </div>
+
+            <!-- 2. 打字與生成區域 -->
+            <div class="space-y-3 bg-gray-50 p-3 rounded-lg border border-gray-200 shadow-sm">
+                <label class="block text-sm font-semibold text-gray-700">2. 輸入英文或繁體中文</label>
+                <p class="text-[11px] text-gray-500 -mt-2">※ 建議一次輸入一種語言即可</p>
+                <!-- 支援注音/拼音等輸入法組字暫存，不卡字 -->
+                <textarea id="textInput" rows="2" placeholder="請在此輸入中英文，可換行與空格" 
+                    class="w-full border border-gray-300 rounded-lg p-2 focus:ring-2 focus:ring-lime-500 focus:border-lime-500 outline-none resize-none"></textarea>
+                
+                <div>
+                    <label class="block text-xs text-gray-600 mb-1">畫布尺寸 (匯出尺寸)</label>
+                    <select id="canvasSizeSelect" class="w-full border border-gray-300 rounded-lg p-2 text-sm outline-none focus:ring-2 focus:ring-lime-500 bg-white">
+                        <option value="1920x1080">1920 x 1080 px (16:9 橫式)</option>
+                        <option value="1080x1920">1080 x 1920 px (9:16 直式)</option>
+                        <option value="1080x1080">1080 x 1080 px (1:1 方形)</option>
+                        <option value="1350x1080">1350 x 1080 px (4:5 直式)</option>
+                    </select>
+                </div>
+
+                <!-- 綠底黑字按鈕 -->
+                <button id="generateBtn" class="w-full bg-[#8ae71a] text-[#000000] font-bold py-2.5 rounded-lg hover:opacity-90 transition shadow mt-2">
+                    開始製作字母
+                </button>
+            </div>
+
+            <!-- 3. 生成排列設定 -->
+            <div class="space-y-3 bg-gray-100 p-4 rounded-lg border border-gray-300">
+                <h3 class="text-sm font-bold text-gray-800 border-b border-gray-300 pb-2">3. 生成排列設定</h3>
+                
+                <!-- 核心結構 (會重新生成，但能記憶旋轉鏡射等微調) -->
+                <div class="space-y-3 bg-white p-3 rounded shadow-sm border border-gray-200">
+                    <p class="text-xs text-gray-600 font-bold mb-1">▶ 核心結構 (單排物件數量與間距)</p>
+                    <div>
+                        <label class="block text-xs text-gray-700 mb-1 flex justify-between">
+                            <span>物件數量增減 (反比縮放)</span>
+                            <span id="densityVal" class="text-gray-500">2.5</span>
+                        </label>
+                        <input type="range" id="pathDensitySlider" min="1" max="8" step="0.5" value="2.5" class="w-full">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-700 mb-1 flex justify-between">
+                            <span>物件首尾相連間隔 (改變數量/鎖定字體邊界)</span>
+                            <span id="gapVal" class="text-gray-500">剛好相連</span>
+                        </label>
+                        <input type="range" id="objectGapSlider" min="-0.5" max="1.5" step="0.05" value="0" class="w-full">
+                    </div>
+                    
+                    <!-- 隨機洗牌按鈕改為綠底黑字 -->
+                    <button id="randomizeBtn" class="w-full bg-[#8ae71a] text-[#000000] font-bold py-1.5 rounded-lg hover:opacity-90 transition text-sm flex items-center justify-center gap-1 shadow-sm">
+                        🎲 隨機調整圖片順序
+                    </button>
+                </div>
+
+                <!-- 排版 (不重新生成) -->
+                <div class="space-y-3 pt-1">
+                    <p class="text-xs text-gray-600 font-bold mb-1">▶ 全局排版</p>
+                    <div>
+                        <label class="block text-xs text-gray-700 mb-1">生成字體整體大小</label>
+                        <input type="range" id="globalScaleSlider" min="0.4" max="2.5" step="0.1" value="1" class="w-full">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-700 mb-1">字距調整</label>
+                        <input type="range" id="letterSpacingSlider" min="-0.1" max="1" step="0.05" value="0.15" class="w-full">
+                    </div>
+                    <div>
+                        <label class="block text-xs text-gray-700 mb-1">行距調整</label>
+                        <input type="range" id="lineSpacingSlider" min="0" max="2" step="0.1" value="0.4" class="w-full">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. 物件微調 -->
+            <div id="editorPanel" class="space-y-3">
+                <div class="flex justify-between items-center border-b pb-1">
+                    <h3 class="text-sm font-bold text-gray-800">4. 物件細部微調</h3>
+                    <span id="selectionStatus" class="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded">全體調整中</span>
+                </div>
+
+                <!-- Shift 鍵多選與對齊移動提示說明 -->
+                <div class="text-xs text-gray-700 leading-relaxed bg-gray-50 p-2.5 rounded border border-gray-300 space-y-1">
+                    <div>💡 <b>多選提示：</b>按住鍵盤的 <kbd class="bg-white border shadow-sm rounded px-1 text-[#8ae71a] font-bold">Shift</kbd> 鍵，再連續點擊畫面上的物件，即可進行<b>多選批次調整</b>。</div>
+                    <div>🎯 <b>對齊移動：</b>拖拉物件時，按住 <kbd class="bg-white border shadow-sm rounded px-1 text-[#8ae71a] font-bold">Shift</kbd> 鍵移動，可將軌跡鎖定在<b>完美水平或垂直軸線</b>。</div>
+                    <div class="text-gray-600 font-semibold">※ 未選取任何物件時，調整將套用至全體。</div>
+                </div>
+                
+                <div>
+                    <label class="block text-xs text-gray-600 mb-1">物件縮放 (個別額外縮放)</label>
+                    <input type="range" id="scaleSlider" min="0.1" max="3" step="0.05" value="1" class="w-full">
+                </div>
+                <div>
+                    <label class="block text-xs text-gray-600 mb-1">物件旋轉角度</label>
+                    <input type="range" id="rotationSlider" min="-180" max="180" value="0" class="w-full">
+                </div>
+                <div class="flex gap-2">
+                    <button id="mirrorBtn" class="flex-1 border border-gray-300 bg-white text-gray-700 py-1.5 rounded hover:bg-gray-50 transition text-sm">左右鏡射</button>
+                    <button id="deleteBtn" class="flex-1 border border-red-200 bg-red-50 text-red-600 py-1.5 rounded hover:bg-red-100 transition text-sm disabled:opacity-50">刪除選取</button>
+                </div>
+            </div>
+            
+            <hr class="border-gray-200">
+            <!-- 5. 背景與底色設定 -->
+            <div class="space-y-3 bg-gray-50 p-3 rounded-lg border border-gray-200">
+                <label class="block text-sm font-semibold text-gray-700">5. 背景設定 (可選)</label>
+
+                <!-- 背景圖片 -->
+                <div class="space-y-2 pb-2 border-b border-gray-200">
+                    <div class="flex items-center gap-3 justify-between">
+                        <span class="text-xs text-gray-600">置入背景圖:</span>
+                        <label class="cursor-pointer bg-[#8ae71a] text-[#000000] font-bold px-3 py-1 rounded hover:opacity-90 text-xs shadow-sm transition">
+                            <span>選擇背景圖</span>
+                            <input type="file" id="bgInput" accept="image/*" class="hidden">
+                        </label>
+                        <button id="clearBgBtn" class="hidden text-xs text-red-500 hover:underline">移除背景圖</button>
+                    </div>
+
+                    <!-- 匯入圖片整體透明度拉桿 -->
+                    <div id="bgOpacityContainer" class="pt-1">
+                        <label class="block text-[11px] text-gray-600 mb-1 flex justify-between">
+                            <span>背景圖片透明度</span>
+                            <span id="opacityVal" class="font-bold text-[#8ae71a]">100%</span>
+                        </label>
+                        <input type="range" id="imageOpacitySlider" min="0.1" max="1" step="0.05" value="1" class="w-full">
+                    </div>
+                </div>
+                
+                <!-- 背景底色調整 -->
+                <div class="flex items-center gap-2 bg-white p-2 rounded border border-gray-200">
+                    <span class="text-xs text-gray-600">填入背景色:</span>
+                    <input type="color" id="bgColorInput" value="#ffffff" class="w-8 h-8 rounded border border-gray-300 cursor-pointer p-0.5">
+                    <button id="applyBgColorBtn" class="text-xs bg-[#8ae71a] text-[#000000] font-bold px-2 py-1 rounded hover:opacity-90 transition">啟用底色</button>
+                    <button id="clearBgColorBtn" class="text-xs text-red-500 hover:underline ml-auto">移除底色</button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- 右側顯示畫面 (移除 bg-white 使其完美顯示去背棋盤格) -->
+    <div class="w-full md:w-2/3 lg:w-3/4 bg-gray-300 flex flex-col relative h-full">
+        <!-- 匯出按鈕：改為綠底黑字 -->
+        <div class="absolute top-4 right-4 z-10 flex gap-2">
+             <button id="exportBtn" class="bg-[#8ae71a] text-[#000000] px-5 py-2 rounded-lg font-bold shadow-lg hover:opacity-90 transition flex items-center gap-2">
+                匯出成 PNG
+             </button>
+        </div>
+
+        <div class="flex-1 overflow-auto p-4 flex items-center justify-center checkerboard" id="canvasContainer">
+            <canvas id="mainCanvas" class="shadow-2xl max-w-full max-h-full object-contain cursor-crosshair transition-transform origin-center"></canvas>
+        </div>
+        
+        <!-- 下方控制工具列 (結合歷史步驟與段落對齊按鈕) -->
+        <div class="bg-black py-3 px-4 flex flex-wrap justify-center items-center gap-6 border-t border-[#8ae71a] shadow-md z-20">
+            <!-- 1. 歷史紀錄按鈕群 -->
+            <div class="flex items-center gap-3">
+                <button id="undoBtn" class="transition shadow-md flex items-center gap-1">
+                    ← 上一步 (Undo)
+                </button>
+                <button id="redoBtn" class="transition shadow-md flex items-center gap-1">
+                    下一步 (Redo) →
+                </button>
+            </div>
+            
+            <!-- 分隔垂直線 -->
+            <div class="h-6 w-[1px] bg-gray-800 hidden sm:block"></div>
+            
+            <!-- 2. 段落對齊按鈕群 -->
+            <div class="flex items-center gap-1 bg-gray-950 p-1 rounded-lg border border-gray-800">
+                <button id="alignLeftBtn" class="transition px-3 py-1.5 text-xs font-bold rounded cursor-pointer">靠左對齊</button>
+                <button id="alignCenterBtn" class="transition px-3 py-1.5 text-xs font-bold rounded cursor-pointer">置中對齊</button>
+                <button id="alignRightBtn" class="transition px-3 py-1.5 text-xs font-bold rounded cursor-pointer">靠右對齊</button>
+            </div>
+        </div>
+
+        <!-- 說明文字 -->
+        <div class="bg-gray-800 text-center py-2 text-xs text-white shadow-inner flex flex-wrap justify-center gap-x-6 gap-y-1 px-4">
+            <span>👆 未選取拖曳: 移動整組文字</span>
+            <span>👆 已選取拖曳: 移動選取物件</span>
+            <span>⌨️ Shift + 拖曳: 軸線對齊鎖定</span>
+            <span>🖱️ Shift + 點擊: 多選</span>
+            <span>✖️ 點擊空白處: 取消選取</span>
+        </div>
+    </div>
+
+    <script>
+        // --- 核心變數 ---
+        let baseImages = []; // 儲存多個物件圖片的陣列 (無數量上限限制)
+        let backgroundImage = null;
+        let useBackgroundColor = false; // 背景底色啟用狀態
+        
+        let debrisList = [];        
+        let selectedObjects = new Set();
+        let currentLines = []; 
+        let initialCH = 100;   
+        
+        let isDragging = false;
+        let isDraggingAll = false; // 拖曳整組狀態
+        let dragTargetObj = null;  // 暫存拖拉物件
+        let hasMoved = false;      // 拖拉位移檢測
+        let dragStartPos = { x: 0, y: 0 };
+        let dragDirection = null;  // Shift 鎖定方向 ('x' 或 'y' 或 null)
+        let textAlign = 'center';  // 段落對齊模式 ('left', 'center', 'right')
+        
+        const svgNS = 'http://www.w3.org/2000/svg';
+
+        let globalItemScale = 1;
+        let globalItemRotation = 0;
+        let globalItemMirrored = false;
+
+        // --- 狀態歷史紀錄變數 ---
+        let undoStack = [];
+        let redoStack = [];
+        const maxHistory = 50; 
+
+        const canvasSizes = {
+            '1920x1080': { w: 1920, h: 1080 },
+            '1080x1920': { w: 1080, h: 1920 },
+            '1080x1080': { w: 1080, h: 1080 },
+            '1350x1080': { w: 1350, h: 1080 }
+        };
+
+        const alphabetPaths = {
+            'A': 'M 0.5 0 L 0 1 M 0.5 0 L 1 1 M 0.25 0.5 L 0.75 0.5',
+            'B': 'M 0.1 0 L 0.1 1 M 0.1 0 L 0.7 0 Q 0.9 0 0.9 0.25 Q 0.9 0.5 0.7 0.5 L 0.1 0.5 M 0.7 0.5 Q 0.9 0.5 0.9 0.75 Q 0.9 1 0.7 1 L 0.1 1',
+            'C': 'M 0.9 0.1 Q 0.1 -0.1 0.1 0.5 Q 0.1 1.1 0.9 0.9',
+            'D': 'M 0.1 0 L 0.1 1 M 0.1 0 L 0.7 0 Q 0.9 0 0.9 0.5 Q 0.9 1 0.7 1 L 0.1 1',
+            'E': 'M 0.9 0 L 0.1 0 L 0.1 1 L 0.9 1 M 0.1 0.5 L 0.8 0.5',
+            'F': 'M 0.9 0 L 0.1 0 L 0.1 1 M 0.1 0.5 L 0.8 0.5',
+            'G': 'M 0.9 0.1 Q 0.1 -0.1 0.1 0.5 Q 0.1 1 0.5 1 L 0.9 1 L 0.9 0.5 L 0.5 0.5',
+            'H': 'M 0.1 0 L 0.1 1 M 0.9 0 L 0.9 1 M 0.1 0.5 L 0.9 0.5',
+            'I': 'M 0.5 0 L 0.5 1', 
+            'J': 'M 0.9 0 L 0.9 0.8 Q 0.9 1 0.5 1 Q 0.1 1 0.1 0.8',
+            'K': 'M 0.1 0 L 0.1 1 M 0.9 0 L 0.1 0.5 L 0.9 1',
+            'L': 'M 0.1 0 L 0.1 1 L 0.9 1',
+            'M': 'M 0.1 1 L 0.1 0 L 0.5 0.5 L 0.9 0 L 0.9 1',
+            'N': 'M 0.1 1 L 0.1 0 L 0.9 1 L 0.9 0',
+            'O': 'M 0.5 0 Q 0.1 0 0.1 0.5 Q 0.1 1 0.5 1 Q 0.9 1 0.9 0.5 Q 0.9 0 0.5 0',
+            'P': 'M 0.1 1 L 0.1 0 L 0.7 0 Q 0.9 0 0.9 0.3 Q 0.9 0.5 0.7 0.5 L 0.1 0.5',
+            'Q': 'M 0.5 0 Q 0.1 0 0.1 0.5 Q 0.1 1 0.5 1 Q 0.9 1 0.9 0.5 Q 0.9 0 0.5 0 M 0.6 0.6 L 0.9 0.9',
+            'R': 'M 0.1 1 L 0.1 0 L 0.7 0 Q 0.9 0 0.9 0.3 Q 0.9 0.5 0.7 0.5 L 0.1 0.5 M 0.5 0.5 L 0.9 1',
+            'S': 'M 0.9 0.1 Q 0.1 -0.1 0.1 0.25 Q 0.1 0.5 0.5 0.5 Q 0.9 0.5 0.9 0.75 Q 0.9 1.1 0.1 0.9',
+            'T': 'M 0.1 0 L 0.9 0 M 0.5 0 L 0.5 1',
+            'U': 'M 0.1 0 L 0.1 0.7 Q 0.1 1 0.5 1 Q 0.9 1 0.9 0.7 L 0.9 0',
+            'V': 'M 0.1 0 L 0.5 1 L 0.9 0',
+            'W': 'M 0.1 0 L 0.3 1 L 0.5 0.5 L 0.7 1 L 0.9 0',
+            'X': 'M 0.1 0 L 0.9 1 M 0.9 0 L 0.1 1',
+            'Y': 'M 0.1 0 L 0.5 0.5 L 0.9 0 M 0.5 0.5 L 0.5 1',
+            'Z': 'M 0.1 0 L 0.9 0 L 0.1 1 L 0.9 1'
+        };
+
+        const charWidthRatios = {
+            'A': 0.7, 'B': 0.65, 'C': 0.6, 'D': 0.65, 'E': 0.6, 'F': 0.6, 'G': 0.65, 
+            'H': 0.7, 'I': 0.3, 'J': 0.5, 'K': 0.7, 'L': 0.6, 'M': 0.8, 'N': 0.7, 
+            'O': 0.7, 'P': 0.65, 'Q': 0.7, 'R': 0.65, 'S': 0.6, 'T': 0.6, 'U': 0.65, 
+            'V': 0.7, 'W': 0.9, 'X': 0.7, 'Y': 0.7, 'Z': 0.65, ' ': 0.4
+        };
+
+        // --- DOM 元素綁定 ---
+        const uploadSlotsContainer = document.getElementById('uploadSlotsContainer');
+        const textInput = document.getElementById('textInput');
+        const canvasSizeSelect = document.getElementById('canvasSizeSelect');
+        const generateBtn = document.getElementById('generateBtn');
+        const randomizeBtn = document.getElementById('randomizeBtn');
+        const imageOpacitySlider = document.getElementById('imageOpacitySlider');
+        const opacityVal = document.getElementById('opacityVal');
+        
+        const pathDensitySlider = document.getElementById('pathDensitySlider');
+        const objectGapSlider = document.getElementById('objectGapSlider');
+        const densityVal = document.getElementById('densityVal');
+        const gapVal = document.getElementById('gapVal');
+
+        const globalScaleSlider = document.getElementById('globalScaleSlider');
+        const letterSpacingSlider = document.getElementById('letterSpacingSlider');
+        const lineSpacingSlider = document.getElementById('lineSpacingSlider');
+
+        const selectionStatus = document.getElementById('selectionStatus');
+        const scaleSlider = document.getElementById('scaleSlider');
+        const rotationSlider = document.getElementById('rotationSlider');
+        const mirrorBtn = document.getElementById('mirrorBtn');
+        const deleteBtn = document.getElementById('deleteBtn');
+
+        const bgColorInput = document.getElementById('bgColorInput');
+        const applyBgColorBtn = document.getElementById('applyBgColorBtn');
+        const clearBgColorBtn = document.getElementById('clearBgColorBtn');
+
+        const bgInput = document.getElementById('bgInput');
+        const clearBgBtn = document.getElementById('clearBgBtn');
+        const exportBtn = document.getElementById('exportBtn');
+        
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+
+        updateCanvasSize();
+        renderUploadSlots();
+        updateUndoRedoButtons();
+        updateAlignButtonsUI();
+
+        // --- 多圖上傳 UI 渲染 (無最大數量上限限制) ---
+        function renderUploadSlots() {
+            uploadSlotsContainer.innerHTML = '';
+            
+            baseImages.forEach((img, index) => {
+                let slot = document.createElement('div');
+                slot.className = 'w-14 h-14 border border-gray-300 rounded-lg flex items-center justify-center checkerboard overflow-hidden relative group shadow-sm bg-white';
+                let imgEl = document.createElement('img');
+                imgEl.src = img.src;
+                imgEl.className = 'max-w-full max-h-full object-contain';
+                
+                let delBtn = document.createElement('button');
+                delBtn.innerHTML = '×';
+                delBtn.className = 'absolute top-0 right-0 bg-red-500 text-white w-4 h-4 flex items-center justify-center text-[10px] opacity-0 group-hover:opacity-100 transition rounded-bl cursor-pointer';
+                delBtn.onclick = () => {
+                    baseImages.splice(index, 1);
+                    renderUploadSlots();
+                    if(baseImages.length > 0 && textInput.value.trim()) generateAlphabet();
+                    else { debrisList = []; renderCanvas(); }
+                };
+
+                slot.appendChild(imgEl);
+                slot.appendChild(delBtn);
+                uploadSlotsContainer.appendChild(slot);
+            });
+
+            // 隨時提供加號格子（因無上限，只要點擊即可追加物件）
+            let addLabel = document.createElement('label');
+            addLabel.className = 'w-14 h-14 border-2 border-dashed border-gray-400 rounded-lg flex items-center justify-center cursor-pointer hover:border-[#8ae71a] transition bg-white flex-shrink-0';
+            addLabel.innerHTML = `<span class="text-xl text-gray-400 font-bold hover:text-[#8ae71a]">+</span><input type="file" accept="image/png, image/jpeg" multiple class="hidden" onchange="handleFileUpload(event)">`;
+            uploadSlotsContainer.appendChild(addLabel);
+        }
+
+        window.handleFileUpload = function(e) {
+            const files = Array.from(e.target.files);
+            if(files.length === 0) return;
+            
+            let loadedCount = 0;
+            files.forEach(file => {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        baseImages.push(img);
+                        loadedCount++;
+                        // 確保所有選取圖片皆載入完成後再一併更新與生成
+                        if (loadedCount === files.length) {
+                            renderUploadSlots();
+                            if(textInput.value.trim()) generateAlphabet();
+                        }
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+        };
+
+        // --- 背景圖片透明度拉桿事件 ---
+        imageOpacitySlider.addEventListener('input', (e) => {
+            opacityVal.textContent = Math.round(e.target.value * 100) + '%';
+            renderCanvas();
+        });
+
+        // --- 背景顏色啟用與移除 ---
+        applyBgColorBtn.addEventListener('click', () => {
+            useBackgroundColor = true;
+            renderCanvas();
+        });
+
+        clearBgColorBtn.addEventListener('click', () => {
+            useBackgroundColor = false;
+            renderCanvas();
+        });
+
+        bgColorInput.addEventListener('input', () => {
+            if (useBackgroundColor) renderCanvas();
+        });
+
+        // --- 畫布尺寸與背景圖片監聽 ---
+        canvasSizeSelect.addEventListener('change', () => {
+            updateCanvasSize();
+            if (baseImages.length > 0 && textInput.value.trim()) generateAlphabet(); 
+        });
+
+        bgInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    backgroundImage = img;
+                    clearBgBtn.classList.remove('hidden');
+                    renderCanvas();
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        });
+
+        clearBgBtn.addEventListener('click', () => {
+            backgroundImage = null;
+            bgInput.value = '';
+            clearBgBtn.classList.add('hidden');
+            renderCanvas();
+        });
+
+        generateBtn.addEventListener('click', () => {
+            globalScaleSlider.value = 1;
+            letterSpacingSlider.value = 0.15;
+            lineSpacingSlider.value = 0.4;
+            generateAlphabet();
+        });
+
+        randomizeBtn.addEventListener('click', () => {
+            if(baseImages.length === 0 || debrisList.length === 0) return;
+            debrisList.forEach(obj => {
+                obj.imageIndex = Math.floor(Math.random() * baseImages.length);
+                let img = baseImages[obj.imageIndex];
+                let baseDim = Math.max(img.width, img.height);
+                obj.baseScale = obj.targetObjSize / baseDim;
+            });
+            renderCanvas();
+            saveState(); // 記錄隨機洗牌後的狀態
+        });
+
+        exportBtn.addEventListener('click', () => {
+            const dataURL = canvas.toDataURL('image/png');
+            const link = document.createElement('a');
+            link.download = '海廢字母與中文.png';
+            link.href = dataURL;
+            link.click();
+        });
+
+        // 核心結構改變 (即時連動時預覽，放開時儲存至歷史紀錄)
+        pathDensitySlider.addEventListener('input', (e) => {
+            densityVal.textContent = e.target.value;
+            if(baseImages.length > 0 && textInput.value.trim()) generateAlphabet();
+        });
+        pathDensitySlider.addEventListener('change', () => {
+            saveState();
+        });
+
+        objectGapSlider.addEventListener('input', (e) => {
+            let v = parseFloat(e.target.value);
+            gapVal.textContent = v === 0 ? '剛好相連' : (v > 0 ? `分離 (+${v.toFixed(2)})` : `重疊 (${v.toFixed(2)})`);
+            if(baseImages.length > 0 && textInput.value.trim()) generateAlphabet();
+        });
+        objectGapSlider.addEventListener('change', () => {
+            saveState();
+        });
+
+        // 全域排版改變 (拖曳時預覽，放開時儲存至歷史紀錄)
+        function onGlobalLayoutChange() { updateLayoutPositions(); renderCanvas(); }
+        globalScaleSlider.addEventListener('input', onGlobalLayoutChange);
+        globalScaleSlider.addEventListener('change', saveState);
+
+        letterSpacingSlider.addEventListener('input', onGlobalLayoutChange);
+        letterSpacingSlider.addEventListener('change', saveState);
+
+        lineSpacingSlider.addEventListener('input', onGlobalLayoutChange);
+        lineSpacingSlider.addEventListener('change', saveState);
+
+        // 物件微調 (拖曳時預覽，放開時儲存至歷史紀錄)
+        scaleSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value);
+            if (selectedObjects.size === 0) globalItemScale = val;
+            updateTargetObjects(obj => obj.scaleMultiplier = val);
+        });
+        scaleSlider.addEventListener('change', saveState);
+
+        rotationSlider.addEventListener('input', (e) => {
+            const val = parseFloat(e.target.value) * (Math.PI / 180);
+            if (selectedObjects.size === 0) globalItemRotation = val;
+            updateTargetObjects(obj => obj.rotationOffset = val);
+        });
+        rotationSlider.addEventListener('change', saveState);
+
+        mirrorBtn.addEventListener('click', () => {
+            if (selectedObjects.size === 0) {
+                globalItemMirrored = !globalItemMirrored;
+                updateTargetObjects(obj => obj.mirrored = globalItemMirrored);
+            } else { updateTargetObjects(obj => obj.mirrored = !obj.mirrored); }
+            syncUIToSelection();
+            saveState(); 
+        });
+        deleteBtn.addEventListener('click', () => {
+            if (selectedObjects.size > 0) {
+                debrisList = debrisList.filter(obj => !selectedObjects.has(obj));
+                clearSelection();
+                renderCanvas();
+                saveState(); 
+            }
+        });
+
+        // --- 段落對齊事件綁定 ---
+        document.getElementById('alignLeftBtn').addEventListener('click', () => {
+            if (textAlign !== 'left') {
+                textAlign = 'left';
+                updateAlignButtonsUI();
+                updateLayoutPositions();
+                renderCanvas();
+                saveState();
+            }
+        });
+        document.getElementById('alignCenterBtn').addEventListener('click', () => {
+            if (textAlign !== 'center') {
+                textAlign = 'center';
+                updateAlignButtonsUI();
+                updateLayoutPositions();
+                renderCanvas();
+                saveState();
+            }
+        });
+        document.getElementById('alignRightBtn').addEventListener('click', () => {
+            if (textAlign !== 'right') {
+                textAlign = 'right';
+                updateAlignButtonsUI();
+                updateLayoutPositions();
+                renderCanvas();
+                saveState();
+            }
+        });
+
+        function updateAlignButtonsUI() {
+            const leftBtn = document.getElementById('alignLeftBtn');
+            const centerBtn = document.getElementById('alignCenterBtn');
+            const rightBtn = document.getElementById('alignRightBtn');
+
+            [leftBtn, centerBtn, rightBtn].forEach(btn => {
+                btn.className = "transition px-3 py-1.5 text-xs font-bold rounded cursor-pointer text-gray-400 hover:text-white hover:bg-gray-800";
+            });
+
+            if (textAlign === 'left') {
+                leftBtn.className = "transition px-3 py-1.5 text-xs font-bold rounded cursor-pointer bg-[#8ae71a] text-black shadow-sm";
+            } else if (textAlign === 'center') {
+                centerBtn.className = "transition px-3 py-1.5 text-xs font-bold rounded cursor-pointer bg-[#8ae71a] text-black shadow-sm";
+            } else if (textAlign === 'right') {
+                rightBtn.className = "transition px-3 py-1.5 text-xs font-bold rounded cursor-pointer bg-[#8ae71a] text-black shadow-sm";
+            }
+        }
+
+        function updateTargetObjects(updaterCallback) {
+            if (selectedObjects.size > 0) selectedObjects.forEach(updaterCallback);
+            else debrisList.forEach(updaterCallback);
+            renderCanvas();
+        }
+
+        function syncUIToSelection() {
+            if (selectedObjects.size > 0) {
+                selectionStatus.textContent = `已選取 ${selectedObjects.size} 個`;
+                selectionStatus.classList.replace('bg-gray-200', 'bg-[#8ae71a]');
+                selectionStatus.classList.replace('text-gray-600', 'text-black');
+                deleteBtn.disabled = false;
+
+                const first = Array.from(selectedObjects)[0];
+                scaleSlider.value = first.scaleMultiplier;
+                
+                let deg = first.rotationOffset * (180 / Math.PI);
+                deg = ((deg % 360) + 360) % 360; 
+                if(deg > 180) deg -= 360;
+                rotationSlider.value = deg;
+                mirrorBtn.style.backgroundColor = first.mirrored ? '#e5e7eb' : 'white';
+            } else {
+                selectionStatus.textContent = '全體調整中';
+                selectionStatus.classList.replace('bg-[#8ae71a]', 'bg-gray-200');
+                selectionStatus.classList.replace('text-black', 'text-gray-600');
+                deleteBtn.disabled = true;
+
+                scaleSlider.value = globalItemScale;
+                let deg = globalItemRotation * (180 / Math.PI);
+                deg = ((deg % 360) + 360) % 360; 
+                if(deg > 180) deg -= 360;
+                rotationSlider.value = deg;
+                mirrorBtn.style.backgroundColor = globalItemMirrored ? '#e5e7eb' : 'white';
+            }
+        }
+
+        // --- 核心管理歷史紀錄機制 ---
+        function saveState() {
+            const stateObj = {
+                debrisList: JSON.parse(JSON.stringify(debrisList)), 
+                pathDensity: pathDensitySlider.value,
+                objectGap: objectGapSlider.value,
+                globalScale: globalScaleSlider.value,
+                letterSpacing: letterSpacingSlider.value,
+                lineSpacing: lineSpacingSlider.value,
+                textAlign: textAlign // 同步記錄對齊模式
+            };
+            const stateStr = JSON.stringify(stateObj);
+
+            if (undoStack.length === 0 || undoStack[undoStack.length - 1] !== stateStr) {
+                undoStack.push(stateStr);
+                if (undoStack.length > maxHistory) {
+                    undoStack.shift();
+                }
+                redoStack = []; 
+                updateUndoRedoButtons();
+            }
+        }
+
+        function restoreState(stateStr) {
+            const stateObj = JSON.parse(stateStr);
+            debrisList = stateObj.debrisList;
+            
+            pathDensitySlider.value = stateObj.pathDensity;
+            densityVal.textContent = stateObj.pathDensity;
+            
+            objectGapSlider.value = stateObj.objectGap;
+            let v = parseFloat(stateObj.objectGap);
+            gapVal.textContent = v === 0 ? '剛好相連' : (v > 0 ? `分離 (+${v.toFixed(2)})` : `重疊 (${v.toFixed(2)})`);
+            
+            globalScaleSlider.value = stateObj.globalScale;
+            letterSpacingSlider.value = stateObj.letterSpacing;
+            lineSpacingSlider.value = stateObj.lineSpacing;
+            
+            textAlign = stateObj.textAlign || 'center';
+            updateAlignButtonsUI();
+            
+            clearSelection();
+            updateLayoutPositions();
+            renderCanvas();
+            updateUndoRedoButtons();
+        }
+
+        function undo() {
+            if (undoStack.length <= 1) return; 
+            const current = undoStack.pop();
+            redoStack.push(current);
+            
+            const prevState = undoStack[undoStack.length - 1];
+            restoreState(prevState);
+        }
+
+        function redo() {
+            if (redoStack.length === 0) return;
+            const nextState = redoStack.pop();
+            undoStack.push(nextState);
+            
+            restoreState(nextState);
+        }
+
+        function updateUndoRedoButtons() {
+            const undoBtn = document.getElementById('undoBtn');
+            const redoBtn = document.getElementById('redoBtn');
+            
+            if (undoStack.length > 1) {
+                undoBtn.disabled = false;
+                undoBtn.className = "bg-[#8ae71a] text-black font-bold px-6 py-1.5 rounded-lg hover:opacity-90 transition text-sm flex items-center gap-1 shadow-md cursor-pointer";
+            } else {
+                undoBtn.disabled = true;
+                undoBtn.className = "bg-gray-800 text-gray-500 font-bold px-6 py-1.5 rounded-lg transition text-sm flex items-center gap-1 cursor-not-allowed opacity-40";
+            }
+            
+            if (redoStack.length > 0) {
+                redoBtn.disabled = false;
+                redoBtn.className = "bg-[#8ae71a] text-black font-bold px-6 py-1.5 rounded-lg hover:opacity-90 transition text-sm flex items-center gap-1 shadow-md cursor-pointer";
+            } else {
+                redoBtn.disabled = true;
+                redoBtn.className = "bg-gray-800 text-gray-500 font-bold px-6 py-1.5 rounded-lg transition text-sm flex items-center gap-1 cursor-not-allowed opacity-40";
+            }
+        }
+
+        document.getElementById('undoBtn').addEventListener('click', undo);
+        document.getElementById('redoBtn').addEventListener('click', redo);
+
+
+        // --- 核心生成與對齊排版邏輯 ---
+
+        function updateCanvasSize() {
+            const size = canvasSizes[canvasSizeSelect.value];
+            canvas.width = size.w;
+            canvas.height = size.h;
+            renderCanvas();
+        }
+
+        function scalePathString(pathStr, cw, ch) {
+            const tokens = pathStr.split(' ');
+            let isX = true;
+            for (let i = 0; i < tokens.length; i++) {
+                if (/[M,L,Q]/.test(tokens[i])) { isX = true; continue; }
+                let num = parseFloat(tokens[i]);
+                if (!isNaN(num)) {
+                    tokens[i] = isX ? (num * cw) : (num * ch);
+                    isX = !isX;
+                }
+            }
+            return tokens.join(' ');
+        }
+
+        function findClosestMaskPixel(px, py, maskPixels) {
+            let minDist = Infinity;
+            let closest = { x: px, y: py };
+            const step = Math.max(1, Math.floor(maskPixels.length / 500)); 
+            for (let i = 0; i < maskPixels.length; i += step) {
+                let mp = maskPixels[i];
+                let d = (mp.x - px) ** 2 + (mp.y - py) ** 2;
+                if (d < minDist) {
+                    minDist = d;
+                    closest = mp;
+                }
+            }
+            return closest;
+        }
+
+        function getChineseCharPoints(char, density, gapRatio) {
+            const size = 300; 
+            const off = document.createElement('canvas');
+            off.width = size; off.height = size;
+            const octx = off.getContext('2d', { willReadFrequently: true });
+            
+            octx.clearRect(0, 0, size, size);
+
+            octx.font = `100 ${size * 0.85}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif`;
+            octx.textAlign = 'center';
+            octx.textBaseline = 'middle';
+            octx.fillStyle = 'black';
+            octx.fillText(char, size/2, size/2);
+
+            let imgData = octx.getImageData(0, 0, size, size).data;
+            let pixels = [];
+            let minY = size, maxY = 0;
+            let minX = size, maxX = 0;
+
+            for(let i=0; i<imgData.length; i+=4) {
+                if(imgData[i+3] > 80) { 
+                    const idx = i/4;
+                    const x = idx % size;
+                    const y = Math.floor(idx / size);
+                    pixels.push({ x, y });
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                    if (x < minX) minX = x;
+                    if (x > maxX) maxX = x;
+                }
+            }
+
+            if(pixels.length === 0) {
+                octx.font = `bold ${size * 0.8}px sans-serif`;
+                octx.fillText(char, size/2, size/2);
+                imgData = octx.getImageData(0, 0, size, size).data;
+                for(let i=0; i<imgData.length; i+=4) {
+                    if(imgData[i+3] > 80) {
+                        const idx = i/4;
+                        const x = idx % size;
+                        const y = Math.floor(idx / size);
+                        pixels.push({ x, y });
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                    }
+                }
+            }
+
+            if(pixels.length === 0) return [];
+
+            const baseStep = size / (density * 2.5);
+            const step = baseStep * (1 + gapRatio);
+
+            let cellSize = Math.max(8, step * 0.5); 
+            const grid = {};
+            pixels.forEach(p => {
+                const gx = Math.floor(p.x / cellSize);
+                const gy = Math.floor(p.y / cellSize);
+                const key = `${gx}_${gy}`;
+                if (!grid[key]) grid[key] = [];
+                grid[key].push(p);
+            });
+
+            const rawCentroids = [];
+            Object.keys(grid).forEach(key => {
+                const pts = grid[key];
+                const cx = pts.reduce((sum, p) => sum + p.x, 0) / pts.length;
+                const cy = pts.reduce((sum, p) => sum + p.y, 0) / pts.length;
+
+                let covXX = 0, covXY = 0, covYY = 0;
+                pts.forEach(p => {
+                    let dx = p.x - cx; let dy = p.y - cy;
+                    covXX += dx*dx; covXY += dx*dy; covYY += dy*dy;
+                });
+                let angle = 0.5 * Math.atan2(2 * covXY, covXX - covYY);
+                rawCentroids.push({ x: cx, y: cy, angle: angle });
+            });
+
+            const filteredCentroids = [];
+            rawCentroids.forEach(c => {
+                let tooClose = false;
+                for (let f of filteredCentroids) {
+                    let dist = Math.sqrt((c.x - f.x)**2 + (c.y - f.y)**2);
+                    if (dist < step) { tooClose = true; break; }
+                }
+                if (!tooClose) filteredCentroids.push(c);
+            });
+
+            const heightSpan = maxY - minY;
+            if (heightSpan <= 0) return [];
+
+            const results = [];
+            filteredCentroids.forEach(c => {
+                const charCenterX = (minX + maxX) / 2;
+                const charCenterY = (minY + maxY) / 2;
+
+                let gappedX = charCenterX + (c.x - charCenterX) * (1 + gapRatio);
+                let gappedY = charCenterY + (c.y - charCenterY) * (1 + gapRatio);
+
+                let clamped = findClosestMaskPixel(gappedX, gappedY, pixels);
+
+                let normY = (clamped.y - minY) / heightSpan;
+                let normX = 0.5 + (clamped.x - charCenterX) / heightSpan;
+
+                results.push({
+                    x: normX,
+                    y: normY,
+                    angle: c.angle
+                });
+            });
+
+            return results;
+        }
+
+        function getPointExtended(p, d, len) {
+            if (len === 0) return {x:0, y:0};
+            if (d >= 0 && d <= len) {
+                return p.getPointAtLength(d);
+            } else if (d < 0) {
+                return p.getPointAtLength(0); 
+            } else {
+                return p.getPointAtLength(len); 
+            }
+        }
+
+        function findNearestOldObject(lIdx, cIdx, localX, localY, oldList) {
+            let candidates = oldList.filter(d => d.lineIndex === lIdx && d.charIndex === cIdx);
+            if (candidates.length === 0) return null;
+            let minD = Infinity;
+            let nearest = null;
+            for (let c of candidates) {
+                let d = (c.localX - localX) ** 2 + (c.localY - localY) ** 2;
+                if (d < minD) {
+                    minD = d;
+                    nearest = c;
+                }
+            }
+            return nearest;
+        }
+
+        function generateAlphabet() {
+            if (baseImages.length === 0) {
+                alert('請至少置入 1 個物件圖片！');
+                return;
+            }
+            const rawText = textInput.value;
+            const text = rawText.replace(/[^\u4e00-\u9fa5a-zA-Z\s\n]/g, '').toUpperCase();
+            if (!text.trim()) return;
+
+            let oldDebris = [...debrisList];
+            debrisList = [];
+            clearSelection();
+            
+            currentLines = text.split('\n');
+            const baseLS = 0.15;
+            const baseLH = 0.4;
+
+            let maxLineRatioWidth = 0;
+            currentLines.forEach(line => {
+                let w = 0;
+                for (let char of line) w += (charWidthRatios[char] || 1.0) + baseLS; 
+                if (w > maxLineRatioWidth) maxLineRatioWidth = w;
+            });
+            maxLineRatioWidth -= baseLS; 
+            
+            const lineCount = currentLines.length;
+            const totalHeightRatios = lineCount * 1.0 + (lineCount - 1) * baseLH;
+
+            const padding = 150;
+            const availW = canvas.width - padding * 2;
+            const availH = canvas.height - padding * 2;
+            const scaleW = availW / Math.max(0.1, maxLineRatioWidth);
+            const scaleH = availH / Math.max(0.1, totalHeightRatios);
+            initialCH = Math.min(scaleW, scaleH);
+
+            const density = parseFloat(pathDensitySlider.value); 
+            const gapRatio = parseFloat(objectGapSlider.value);  
+            
+            const targetObjSize = initialCH / (density * 1.5); 
+
+            const createDebris = (lIdx, cIdx, localX, localY, angle) => {
+                let imgIdx = Math.floor(Math.random() * baseImages.length);
+                let img = baseImages[imgIdx];
+                let baseDim = Math.max(img.width, img.height);
+                
+                let nearest = findNearestOldObject(lIdx, cIdx, localX, localY, oldDebris);
+                let sMult = nearest ? nearest.scaleMultiplier : globalItemScale;
+                let rOff = nearest ? nearest.rotationOffset : globalItemRotation;
+                let mir = nearest ? nearest.mirrored : globalItemMirrored;
+                let uOX = nearest ? nearest.userOffsetX : 0;
+                let uOY = nearest ? nearest.userOffsetY : 0;
+
+                debrisList.push({
+                    id: Math.random().toString(36).substr(2, 9),
+                    lineIndex: lIdx, charIndex: cIdx,
+                    localX: localX, localY: localY,
+                    userOffsetX: uOX, userOffsetY: uOY,
+                    imageIndex: imgIdx,
+                    targetObjSize: targetObjSize,
+                    baseScale: targetObjSize / baseDim,
+                    scaleMultiplier: sMult,     
+                    baseRotation: angle,
+                    rotationOffset: rOff,   
+                    mirrored: mir          
+                });
+            };
+
+            currentLines.forEach((line, lIdx) => {
+                for (let cIdx = 0; cIdx < line.length; cIdx++) {
+                    let char = line[cIdx];
+                    const cwRatio = charWidthRatios[char] || 1.0;
+                    const cw = cwRatio * initialCH;
+
+                    if (char !== ' ') {
+                        if (alphabetPaths[char]) {
+                            let scaledPath = scalePathString(alphabetPaths[char], cw, initialCH);
+                            let subpaths = scaledPath.split('M').map(s => s.trim()).filter(s => s);
+
+                            subpaths.forEach(sub => {
+                                let p = document.createElementNS(svgNS, 'path');
+                                p.setAttribute('d', 'M ' + sub);
+                                let len = p.getTotalLength();
+                                if (len === 0) return;
+                                
+                                const step = targetObjSize * (1 + gapRatio);
+                                let N = Math.max(1, Math.round(len / step));
+                                
+                                let groupLen = (N - 1) * step;
+                                let startD = (len - groupLen) / 2;
+                                
+                                for (let i = 0; i < N; i++) {
+                                    let originalD = startD + i * step;
+                                    let d = Math.max(0, Math.min(len, originalD)); 
+                                    
+                                    let pt = p.getPointAtLength(d);
+                                    let angle = 0;
+                                    if (len > 0.1) {
+                                        let pt1 = p.getPointAtLength(Math.max(0, originalD - 1));
+                                        let pt2 = p.getPointAtLength(Math.min(len, originalD + 1));
+                                        angle = Math.atan2(pt2.y - pt1.y, pt2.x - pt1.x);
+                                    }
+                                    createDebris(lIdx, cIdx, pt.x, pt.y, angle);
+                                }
+                            });
+                        } else {
+                            let pts = getChineseCharPoints(char, density, gapRatio);
+                            pts.forEach(pt => {
+                                createDebris(lIdx, cIdx, pt.x * cw, pt.y * initialCH, pt.angle);
+                            });
+                        }
+                    }
+                }
+            });
+
+            syncUIToSelection();
+            updateLayoutPositions(); 
+            renderCanvas();
+            saveState(); // 剛生成字母與中文字時存入歷史紀錄
+        }
+
+        // --- 全域排版與對齊計算引擎 ---
+        function updateLayoutPositions() {
+            if (!currentLines || currentLines.length === 0) return;
+
+            const ls = parseFloat(letterSpacingSlider.value);
+            const lh = parseFloat(lineSpacingSlider.value);
+            const gs = parseFloat(globalScaleSlider.value);
+
+            let maxW = 0;
+            let lineLayouts = []; 
+            
+            currentLines.forEach(line => {
+                let currentX = 0;
+                let charOffsets = [];
+                for(let cIdx = 0; cIdx < line.length; cIdx++) {
+                    charOffsets.push(currentX);
+                    const cwRatio = charWidthRatios[line[cIdx]] || 1.0;
+                    currentX += (cwRatio + ls) * initialCH * gs;
+                }
+                currentX -= ls * initialCH * gs; 
+                if (currentX < 0) currentX = 0;
+                
+                lineLayouts.push({ width: currentX, charOffsets });
+                if(currentX > maxW) maxW = currentX;
+            });
+
+            const totalH = (currentLines.length + (currentLines.length - 1) * lh) * initialCH * gs;
+            let startY = (canvas.height - totalH) / 2;
+
+            debrisList.forEach(obj => {
+                const lineLayout = lineLayouts[obj.lineIndex];
+                
+                // 依據對齊選項，計算每行在整體字體區塊中的 X 起點
+                let lineStartX;
+                if (textAlign === 'center') {
+                    lineStartX = (canvas.width - lineLayout.width) / 2;
+                } else if (textAlign === 'left') {
+                    lineStartX = (canvas.width - maxW) / 2; // 置中對齊總區塊，行內靠左
+                } else if (textAlign === 'right') {
+                    lineStartX = (canvas.width - maxW) / 2 + (maxW - lineLayout.width); // 置中對齊總區塊，行內靠右
+                }
+
+                const charBaseX = lineStartX + lineLayout.charOffsets[obj.charIndex];
+                const charBaseY = startY + obj.lineIndex * (1 + lh) * initialCH * gs;
+
+                obj.x = charBaseX + obj.localX * gs + obj.userOffsetX;
+                obj.y = charBaseY + obj.localY * gs + obj.userOffsetY;
+            });
+        }
+
+        // --- 畫布繪製 ---
+        function renderCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 1. 繪製自訂背景底色
+            if (useBackgroundColor) {
+                ctx.fillStyle = bgColorInput.value;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            // 2. 繪製上傳背景圖片
+            if (backgroundImage) {
+                ctx.save();
+                ctx.globalAlpha = parseFloat(imageOpacitySlider.value);
+                const scale = Math.max(canvas.width / backgroundImage.width, canvas.height / backgroundImage.height);
+                const x = (canvas.width / 2) - (backgroundImage.width / 2) * scale;
+                const y = (canvas.height / 2) - (backgroundImage.height / 2) * scale;
+                ctx.drawImage(backgroundImage, x, y, backgroundImage.width * scale, backgroundImage.height * scale);
+                ctx.restore();
+            }
+
+            if (baseImages.length === 0) return;
+
+            debrisList.forEach(d => {
+                if (!selectedObjects.has(d)) drawSingleDebris(d, false);
+            });
+            selectedObjects.forEach(d => {
+                drawSingleDebris(d, true);
+            });
+        }
+
+        function drawSingleDebris(d, isSelected) {
+            ctx.save();
+            ctx.translate(d.x, d.y);
+            ctx.rotate(d.baseRotation + d.rotationOffset);
+            if (d.mirrored) ctx.scale(-1, 1);
+
+            let img = baseImages[d.imageIndex];
+            if(!img) { ctx.restore(); return; }
+
+            ctx.globalAlpha = 1.0;
+
+            const gs = parseFloat(globalScaleSlider.value);
+            const currentScale = d.baseScale * d.scaleMultiplier * gs;
+            const w = img.width * currentScale;
+            const h = img.height * currentScale;
+            
+            ctx.drawImage(img, -w/2, -h/2, w, h);
+            
+            if (isSelected) {
+                if (d.mirrored) ctx.scale(-1, 1);
+                ctx.strokeStyle = '#8ae71a';
+                ctx.lineWidth = 4;
+                ctx.setLineDash([10, 5]);
+                ctx.strokeRect(-w/2 - 5, -h/2 - 5, w + 10, h + 10);
+            }
+            ctx.restore();
+        }
+
+        // --- 滑鼠與觸控拖曳互動 (含 Shift 對齊拖拉) ---
+        function getCanvasPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+        }
+
+        function hitTest(x, y, d) {
+            let img = baseImages[d.imageIndex];
+            if (!img) return false;
+            
+            const dx = x - d.x; const dy = y - d.y;
+            const totalRot = -(d.baseRotation + d.rotationOffset);
+            const cos = Math.cos(totalRot); const sin = Math.sin(totalRot);
+            const rx = dx * cos - dy * sin; const ry = dx * sin + dy * cos;
+
+            const gs = parseFloat(globalScaleSlider.value);
+            const currentScale = d.baseScale * d.scaleMultiplier * gs;
+            const w = img.width * currentScale; const h = img.height * currentScale;
+
+            return rx >= -w/2 && rx <= w/2 && ry >= -h/2 && ry <= h/2;
+        }
+
+        function clearSelection() {
+            selectedObjects.clear();
+            syncUIToSelection();
+        }
+
+        function handlePointerDown(e) {
+            if (debrisList.length === 0) return;
+            const pos = getCanvasPos(e);
+            dragStartPos = pos;
+            hasMoved = false;
+            dragDirection = null; // 重置 Shift 鎖定方向
+
+            let hitObj = null;
+            for (let i = debrisList.length - 1; i >= 0; i--) {
+                if (hitTest(pos.x, pos.y, debrisList[i])) { hitObj = debrisList[i]; break; }
+            }
+
+            dragTargetObj = hitObj;
+
+            if (hitObj) {
+                if (e.shiftKey) {
+                    // 多選 (Shift鍵)
+                    if (selectedObjects.has(hitObj)) { selectedObjects.delete(hitObj); } 
+                    else { selectedObjects.add(hitObj); }
+                    syncUIToSelection();
+
+                    if (selectedObjects.size > 0) {
+                        isDragging = true;
+                        selectedObjects.forEach(obj => {
+                            obj.dragStartX = obj.x; obj.dragStartY = obj.y;
+                            obj.startUserOffsetX = obj.userOffsetX; obj.startUserOffsetY = obj.userOffsetY;
+                        });
+                    }
+                } else {
+                    // 無按住 Shift 鍵多選，檢查是整組拖曳還是單一拖曳
+                    if (selectedObjects.size === 0) {
+                        // 1. 全體調整中狀態：點擊並拖曳物件將「移動整組文字位置」
+                        isDraggingAll = true;
+                        debrisList.forEach(obj => {
+                            obj.dragStartX = obj.x; obj.dragStartY = obj.y;
+                            obj.startUserOffsetX = obj.userOffsetX; obj.startUserOffsetY = obj.userOffsetY;
+                        });
+                    } else {
+                        // 2. 已有物件被選取狀態
+                        if (selectedObjects.has(hitObj)) {
+                            isDragging = true;
+                            selectedObjects.forEach(obj => {
+                                obj.dragStartX = obj.x; obj.dragStartY = obj.y;
+                                obj.startUserOffsetX = obj.userOffsetX; obj.startUserOffsetY = obj.userOffsetY;
+                            });
+                        } else {
+                            // 點擊新物件
+                            selectedObjects.clear();
+                            selectedObjects.add(hitObj);
+                            syncUIToSelection();
+                            isDragging = true;
+                            selectedObjects.forEach(obj => {
+                                obj.dragStartX = obj.x; obj.dragStartY = obj.y;
+                                obj.startUserOffsetX = obj.userOffsetX; obj.startUserOffsetY = obj.userOffsetY;
+                            });
+                        }
+                    }
+                }
+            } else {
+                clearSelection();
+            }
+            renderCanvas();
+        }
+
+        function handlePointerMove(e) {
+            if (!isDragging && !isDraggingAll) return;
+            if(e.type === 'touchmove') e.preventDefault(); 
+
+            const pos = getCanvasPos(e);
+            let dx = pos.x - dragStartPos.x; 
+            let dy = pos.y - dragStartPos.y;
+
+            // 支援 Shift 鎖定軸線 (對齊移動)
+            if (e.shiftKey) {
+                if (!dragDirection) {
+                    // 超過 5 像素的位移後開始鎖定 X 軸或 Y 軸
+                    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+                        dragDirection = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+                    }
+                }
+                if (dragDirection === 'x') {
+                    dy = 0;
+                } else if (dragDirection === 'y') {
+                    dx = 0;
+                }
+            } else {
+                dragDirection = null; // 放開 Shift 即時解除鎖定
+            }
+
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+                hasMoved = true;
+            }
+
+            if (isDraggingAll) {
+                // 移動整組文字位置
+                debrisList.forEach(obj => {
+                    obj.x = obj.dragStartX + dx;
+                    obj.y = obj.dragStartY + dy;
+                    obj.userOffsetX = obj.startUserOffsetX + dx;
+                    obj.userOffsetY = obj.startUserOffsetY + dy;
+                });
+                renderCanvas();
+            } else if (isDragging && selectedObjects.size > 0) {
+                // 移動單一或複選物件位置
+                selectedObjects.forEach(obj => {
+                    obj.x = obj.dragStartX + dx;
+                    obj.y = obj.dragStartY + dy;
+                    obj.userOffsetX = obj.startUserOffsetX + dx;
+                    obj.userOffsetY = obj.startUserOffsetY + dy;
+                });
+                renderCanvas();
+            }
+        }
+
+        function handlePointerUp() {
+            if (isDraggingAll) {
+                if (!hasMoved && dragTargetObj) {
+                    selectedObjects.add(dragTargetObj);
+                    syncUIToSelection();
+                    renderCanvas();
+                } else if (hasMoved) {
+                    saveState(); 
+                }
+                isDraggingAll = false;
+            }
+            if (isDragging) {
+                if (hasMoved) {
+                    saveState(); 
+                }
+                isDragging = false;
+            }
+            dragTargetObj = null;
+            dragDirection = null;
+        }
+
+        canvas.addEventListener('mousedown', handlePointerDown);
+        canvas.addEventListener('mousemove', handlePointerMove);
+        window.addEventListener('mouseup', handlePointerUp);
+        canvas.addEventListener('touchstart', handlePointerDown, {passive: false});
+        canvas.addEventListener('touchmove', handlePointerMove, {passive: false});
+        window.addEventListener('touchend', handlePointerUp);
+
+    </script>
+</body>
+</html>
